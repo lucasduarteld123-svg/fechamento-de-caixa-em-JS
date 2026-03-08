@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fechamento de Caixa & Agendamentos</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --positive: #2ecc71;
+            --negative: #e74c3c;
+            --primary: #3498db;
+            --warning: #f39c12;
+            --export-btn: #27ae60;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 1000px;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .header {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        .btn-export {
+            background-color: var(--export-btn);
+            width: auto;
+            padding: 10px 20px;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-export:hover { background-color: #219653; }
+
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        .full-width { grid-column: 1 / -1; }
+
+        .form-group { margin-bottom: 15px; }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
+        button.btn-submit {
+            width: 100%;
+            padding: 10px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button.btn-submit:hover { background-color: #2980b9; }
+
+        button.btn-warning { background-color: var(--warning); }
+        button.btn-warning:hover { background-color: #e67e22; }
+
+        .dashboard-resume {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            grid-column: 1 / -1;
+            gap: 20px;
+        }
+
+        .resume-box {
+            flex: 1;
+            text-align: center;
+            padding: 15px;
+            background: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        .resume-box h3 { font-size: 14px; color: #777; }
+        .resume-box p { font-size: 24px; font-weight: bold; margin-top: 10px; }
+        
+        .text-green { color: var(--positive); }
+        .text-red { color: var(--negative); }
+
+        .transaction-list {
+            margin-top: 20px;
+            list-style: none;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .transaction-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        .transaction-item.income { border-left: 4px solid var(--positive); }
+        .transaction-item.expense { border-left: 4px solid var(--negative); }
+        .transaction-item.schedule { border-left: 4px solid var(--warning); }
+
+        .item-info { display: flex; flex-direction: column; }
+        .item-date { font-size: 12px; color: #888; }
+        
+        .item-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-delete {
+            background: none;
+            color: var(--negative);
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 5px;
+            font-size: 16px;
+        }
+        .btn-delete:hover { color: #c0392b; }
+
+        /* Responsividade */
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+            .dashboard-resume { flex-direction: column; }
+            .header { flex-direction: column; gap: 15px; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h2>Gestão Financeira</h2>
+            <button class="btn-export" onclick="exportToCSV()">Baixar Planilha (CSV)</button>
+        </div>
+
+        <div class="dashboard-resume">
+            <div class="resume-box">
+                <h3>Total Entradas</h3>
+                <p id="totalIncome" class="text-green">R$ 0,00</p>
+            </div>
+            <div class="resume-box">
+                <h3>Total Saídas</h3>
+                <p id="totalExpense" class="text-red">R$ 0,00</p>
+            </div>
+            <div class="resume-box">
+                <h3>Saldo Atual (Caixa)</h3>
+                <p id="totalBalance">R$ 0,00</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Nova Transação (Caixa)</h3>
+            <br>
+            <form id="transactionForm">
+                <div class="form-group">
+                    <label for="desc">Descrição</label>
+                    <input type="text" id="desc" placeholder="Ex: Venda, Pagamento de luz" required>
+                </div>
+                <div class="form-group">
+                    <label for="amount">Valor (R$)</label>
+                    <input type="number" id="amount" step="0.01" placeholder="0.00" required>
+                </div>
+                <div class="form-group">
+                    <label for="type">Tipo</label>
+                    <select id="type">
+                        <option value="income">Entrada (Receita)</option>
+                        <option value="expense">Saída (Despesa)</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn-submit">Adicionar ao Caixa</button>
+            </form>
+
+            <ul class="transaction-list" id="transactionList">
+                </ul>
+        </div>
+
+        <div class="card">
+            <h3>Agendar Pagamento (Boleto)</h3>
+            <br>
+            <form id="scheduleForm">
+                <div class="form-group">
+                    <label for="schedDesc">Descrição do Boleto</label>
+                    <input type="text" id="schedDesc" placeholder="Ex: Fornecedor, Internet" required>
+                </div>
+                <div class="form-group">
+                    <label for="schedDate">Data de Vencimento</label>
+                    <input type="date" id="schedDate" required>
+                </div>
+                <div class="form-group">
+                    <label for="schedAmount">Valor do Boleto (R$)</label>
+                    <input type="number" id="schedAmount" step="0.01" placeholder="0.00" required>
+                </div>
+                <button type="submit" class="btn-submit btn-warning">Agendar Boleto</button>
+            </form>
+
+            <ul class="transaction-list" id="scheduleList">
+                </ul>
+        </div>
+
+        <div class="card full-width">
+            <h3>Visão Geral do Caixa</h3>
+            <canvas id="cashChart" style="max-height: 300px;"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // === CONTROLE DO CAIXA ===
+        let transactions = [];
+        let totalIncome = 0;
+        let totalExpense = 0;
+        
+        // === CONTROLE DE BOLETOS AGENDADOS ===
+        let scheduledBills = [];
+
+        // === CONFIGURAÇÃO DO GRÁFICO ===
+        const ctx = document.getElementById('cashChart').getContext('2d');
+        let cashChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Entradas', 'Saídas'],
+                datasets: [{
+                    label: 'Movimentação do Caixa (R$)',
+                    data: [0, 0],
+                    backgroundColor: ['rgba(46, 204, 113, 0.7)', 'rgba(231, 76, 60, 0.7)'],
+                    borderColor: ['rgba(46, 204, 113, 1)', 'rgba(231, 76, 60, 1)'],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+
+        // Função para gerar ID único
+        function generateID() {
+            return Math.floor(Math.random() * 100000000);
+        }
+
+        // === LÓGICA DE TRANSAÇÕES DO CAIXA ===
+        document.getElementById('transactionForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const desc = document.getElementById('desc').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            const type = document.getElementById('type').value;
+
+            transactions.push({
+                id: generateID(),
+                date: new Date().toLocaleDateString('pt-BR'),
+                desc: desc,
+                amount: amount,
+                type: type
+            });
+
+            updateValues();
+            updateUI();
+            this.reset();
+            document.getElementById('desc').focus();
+        });
+
+        function removeTransaction(id) {
+            // Filtra o array removendo o item com o ID especificado
+            transactions = transactions.filter(transaction => transaction.id !== id);
+            updateValues();
+            updateUI();
+        }
+
+        function updateValues() {
+            totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+            totalExpense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+        }
+
+        function updateUI() {
+            const balance = totalIncome - totalExpense;
+            
+            document.getElementById('totalIncome').innerText = `R$ ${totalIncome.toFixed(2)}`;
+            document.getElementById('totalExpense').innerText = `R$ ${totalExpense.toFixed(2)}`;
+            
+            const balanceElement = document.getElementById('totalBalance');
+            balanceElement.innerText = `R$ ${balance.toFixed(2)}`;
+            balanceElement.className = balance >= 0 ? 'text-green' : 'text-red';
+
+            cashChart.data.datasets[0].data = [totalIncome, totalExpense];
+            cashChart.update();
+
+            const listElement = document.getElementById('transactionList');
+            listElement.innerHTML = '';
+
+            transactions.forEach(t => {
+                const li = document.createElement('li');
+                li.classList.add('transaction-item', t.type);
+                li.innerHTML = `
+                    <div class="item-info">
+                        <span>${t.desc}</span>
+                        <span class="item-date">${t.date}</span>
+                    </div>
+                    <div class="item-actions">
+                        <span>R$ ${t.amount.toFixed(2)}</span>
+                        <button class="btn-delete" onclick="removeTransaction(${t.id})" title="Excluir Lançamento">X</button>
+                    </div>
+                `;
+                listElement.appendChild(li);
+            });
+        }
+
+        // === LÓGICA DE AGENDAMENTO DE BOLETOS ===
+        document.getElementById('scheduleForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const desc = document.getElementById('schedDesc').value;
+            const dateInput = document.getElementById('schedDate').value;
+            const amount = parseFloat(document.getElementById('schedAmount').value);
+
+            // Formatando a data de yyyy-mm-dd para dd/mm/yyyy
+            const dateObj = new Date(dateInput + 'T00:00:00'); // Fuso horário local
+            const formattedDate = dateObj.toLocaleDateString('pt-BR');
+
+            scheduledBills.push({
+                id: generateID(),
+                desc: desc,
+                date: formattedDate,
+                amount: amount
+            });
+
+            updateScheduleUI();
+            this.reset();
+        });
+
+        function removeSchedule(id) {
+            scheduledBills = scheduledBills.filter(bill => bill.id !== id);
+            updateScheduleUI();
+        }
+
+        function updateScheduleUI() {
+            const listElement = document.getElementById('scheduleList');
+            listElement.innerHTML = '';
+
+            scheduledBills.forEach(b => {
+                const li = document.createElement('li');
+                li.classList.add('transaction-item', 'schedule');
+                li.innerHTML = `
+                    <div class="item-info">
+                        <span>${b.desc}</span>
+                        <span class="item-date">Vence em: ${b.date}</span>
+                    </div>
+                    <div class="item-actions">
+                        <span>R$ ${b.amount.toFixed(2)}</span>
+                        <button class="btn-delete" onclick="removeSchedule(${b.id})" title="Excluir Boleto">X</button>
+                    </div>
+                `;
+                listElement.appendChild(li);
+            });
+        }
+
+        // === EXPORTAÇÃO CSV ===
+        function exportToCSV() {
+            if (transactions.length === 0 && scheduledBills.length === 0) {
+                alert("Não há dados para exportar!");
+                return;
+            }
+
+            let csvContent = "--- FLUXO DE CAIXA ---\nData;Descricao;Tipo;Valor\n";
+            transactions.forEach(t => {
+                let tipo = t.type === 'income' ? 'Entrada' : 'Saida';
+                csvContent += `${t.date};${t.desc};${tipo};${t.amount.toFixed(2).replace('.', ',')}\n`;
+            });
+
+            csvContent += "\n--- BOLETOS AGENDADOS ---\nVencimento;Descricao;Status;Valor\n";
+            scheduledBills.forEach(b => {
+                csvContent += `${b.date};${b.desc};Pendente;${b.amount.toFixed(2).replace('.', ',')}\n`;
+            });
+
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `gestao_financeira_${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
